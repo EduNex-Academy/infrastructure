@@ -1,0 +1,115 @@
+services:
+  # PostgreSQL Database for Subscription Service
+  subscription-db:
+    image: postgres:15-alpine
+    container_name: subscription-db-dev
+    environment:
+      POSTGRES_DB: subscription_db
+      POSTGRES_USER: subscription_user
+      POSTGRES_PASSWORD: subscription_pass
+    ports:
+      - "5435:5432"
+    volumes:
+      - subscription_db_data:/var/lib/postgresql/data
+      - ./db/subscriptions_init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U subscription_user -d subscription_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - edunex-network
+    restart: unless-stopped
+
+  # Subscription Service
+  subscription-service:
+    build:
+      context: ../subscription-service
+      dockerfile: ../subscription-service/Dockerfile
+    container_name: subscription-service-dev
+    environment:
+      # Database Configuration
+      DB_URL: jdbc:postgresql://subscription-db:5432/subscription_db
+      DB_USERNAME: subscription_user
+      DB_PASSWORD: subscription_pass
+
+      # Stripe Configuration
+      # Replace these placeholders with your actual Stripe credentials
+      STRIPE_API_KEY: your_stripe_secret_key_here
+      STRIPE_WEBHOOK_SECRET: your_stripe_webhook_secret_here
+
+      # Application Configuration
+      SERVER_PORT: 8083
+
+      # Logging
+      LOGGING_LEVEL_ROOT: INFO
+      LOGGING_LEVEL_COM_EDU: DEBUG
+    ports:
+      - "8185:8185"
+    depends_on:
+      subscription-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - edunex-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ../api-gateway
+      dockerfile: ../api-gateway/Dockerfile
+    container_name: api-gateway
+    environment:
+      # Server Configuration
+      SERVER_PORT: 8090
+
+      # External Services
+      AUTH_SERVICE_URL: https://auth-api.edunex.app
+
+      # Keycloak Configuration
+      KEYCLOAK_SERVER_URL: https://keycloak-auth.edunex.app
+      KEYCLOAK_REALM: edunex-platform
+
+      # Internal Service URLs
+      SUBSCRIPTION_SERVICE_HOST: subscription-service
+      SUBSCRIPTION_SERVICE_PORT: 8083
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8083
+
+      # Optional: Other services
+      # COURSE_SERVICE_HOST: course-service
+      # COURSE_SERVICE_PORT: 8082
+      # NOTIFICATION_SERVICE_HOST: notification-service
+      # NOTIFICATION_SERVICE_PORT: 8084
+
+      # Logging
+      LOGGING_LEVEL_ROOT: INFO
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD_GATEWAY: INFO
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: INFO
+    ports:
+      - "8090:8090"
+    depends_on:
+      subscription-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8090/actuator/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - edunex-network
+    restart: unless-stopped
+
+volumes:
+  subscription_db_data:
+
+networks:
+  edunex-network:
+    driver: bridge
+    name: edunex-platform-network
