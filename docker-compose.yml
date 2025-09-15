@@ -21,6 +21,27 @@ services:
       - edunex-network
     restart: unless-stopped
 
+  # PostgreSQL Database for Course Service
+  course-db:
+    image: postgres:15-alpine
+    container_name: course-db-dev
+    environment:
+      POSTGRES_DB: course_db
+      POSTGRES_USER: postgress
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"
+    volumes:
+      - course_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgress -d course_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - edunex-network
+    restart: unless-stopped
+
   # Subscription Service
   subscription-service:
     build:
@@ -45,12 +66,50 @@ services:
       LOGGING_LEVEL_ROOT: INFO
       LOGGING_LEVEL_COM_EDU: DEBUG
     ports:
-      - "8185:8185"
+      - "8083:8083"
     depends_on:
       subscription-db:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - edunex-network
+    restart: unless-stopped
+
+  # Course Service
+  course-service:
+    build:
+      context: ../course-service
+      dockerfile: ../course-service/Dockerfile
+    container_name: course-service-dev
+    environment:
+      # Database Configuration
+      SPRING_DATASOURCE_URL: jdbc:postgresql://course-db:5432/course_db
+      SPRING_DATASOURCE_USERNAME: postgress
+      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+
+      # JPA Configuration
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
+
+      # Application Configuration
+      SERVER_PORT: 8082
+
+      # Logging
+      LOGGING_LEVEL_ROOT: INFO
+      LOGGING_LEVEL_ORG_EDUNEX: DEBUG
+    ports:
+      - "8082:8082"
+    depends_on:
+      course-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
       interval: 60s
       timeout: 10s
       retries: 3
@@ -81,9 +140,12 @@ services:
       SUBSCRIPTION_SERVICE_PORT: 8083
       SUBSCRIPTION_SERVICE_URL: http://subscription-service:8083
 
+      # Course Service Configuration
+      COURSE_SERVICE_HOST: course-service
+      COURSE_SERVICE_PORT: 8082
+      COURSE_SERVICE_URL: http://course-service:8082
+
       # Optional: Other services
-      # COURSE_SERVICE_HOST: course-service
-      # COURSE_SERVICE_PORT: 8082
       # NOTIFICATION_SERVICE_HOST: notification-service
       # NOTIFICATION_SERVICE_PORT: 8084
 
@@ -95,6 +157,8 @@ services:
       - "8090:8090"
     depends_on:
       subscription-service:
+        condition: service_healthy
+      course-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8090/actuator/health"]
@@ -108,6 +172,7 @@ services:
 
 volumes:
   subscription_db_data:
+  course_db_data:
 
 networks:
   edunex-network:
