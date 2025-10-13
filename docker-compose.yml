@@ -4,16 +4,16 @@ services:
     image: postgres:15-alpine
     container_name: subscription-db-dev
     environment:
-      POSTGRES_DB: subscription_db
-      POSTGRES_USER: subscription_user
-      POSTGRES_PASSWORD: subscription_pass
+      POSTGRES_DB: ${POSTGRES_DB_SUBSCRIPTION}
+      POSTGRES_USER: ${POSTGRES_USER_SUBSCRIPTION}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD_SUBSCRIPTION}
     ports:
-      - "5435:5432"
+      - "${SUBSCRIPTION_DB_PORT}:5432"
     volumes:
       - subscription_db_data:/var/lib/postgresql/data
       - ./db/subscriptions_init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U subscription_user -d subscription_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER_SUBSCRIPTION} -d ${POSTGRES_DB_SUBSCRIPTION}"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -26,15 +26,15 @@ services:
     image: postgres:15-alpine
     container_name: course-db-dev
     environment:
-      POSTGRES_DB: course_db
-      POSTGRES_USER: postgress
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ${POSTGRES_DB_COURSE}
+      POSTGRES_USER: ${POSTGRES_USER_COURSE}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD_COURSE}
     ports:
-      - "5433:5432"
+      - "${COURSE_DB_PORT}:5432"
     volumes:
       - course_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgress -d course_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER_COURSE} -d ${POSTGRES_DB_COURSE}"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -50,28 +50,27 @@ services:
     container_name: subscription-service-dev
     environment:
       # Database Configuration
-      DB_URL: jdbc:postgresql://subscription-db:5432/subscription_db
-      DB_USERNAME: subscription_user
-      DB_PASSWORD: subscription_pass
+      DB_URL: jdbc:postgresql://subscription-db:5432/${POSTGRES_DB_SUBSCRIPTION}
+      DB_USERNAME: ${POSTGRES_USER_SUBSCRIPTION}
+      DB_PASSWORD: ${POSTGRES_PASSWORD_SUBSCRIPTION}
 
       # Stripe Configuration
-      # Replace these placeholders with your actual Stripe credentials
-      STRIPE_API_KEY: your_stripe_secret_key_here
-      STRIPE_WEBHOOK_SECRET: your_stripe_webhook_secret_here
+      STRIPE_API_KEY: ${STRIPE_API_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
 
       # Application Configuration
-      SERVER_PORT: 8083
+      SERVER_PORT: ${SUBSCRIPTION_SERVICE_PORT}
 
       # Logging
       LOGGING_LEVEL_ROOT: INFO
       LOGGING_LEVEL_COM_EDU: DEBUG
     ports:
-      - "8083:8083"
+      - "${SUBSCRIPTION_SERVICE_PORT}:${SUBSCRIPTION_SERVICE_PORT}"
     depends_on:
       subscription-db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:${SUBSCRIPTION_SERVICE_PORT}/actuator/health"]
       interval: 60s
       timeout: 10s
       retries: 3
@@ -88,32 +87,42 @@ services:
     container_name: course-service-dev
     environment:
       # Database Configuration
-      SPRING_DATASOURCE_URL: jdbc:postgresql://course-db:5432/course_db
-      SPRING_DATASOURCE_USERNAME: postgress
-      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATASOURCE_URL: jdbc:postgresql://course-db:5432/${POSTGRES_DB_COURSE}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER_COURSE}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD_COURSE}
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      DB_URL: jdbc:postgresql://course-db:5432/${POSTGRES_DB_COURSE}
+      DB_USERNAME: ${POSTGRES_USER_COURSE}
+      DB_PASSWORD: ${POSTGRES_PASSWORD_COURSE}
+
+      # AWS Configuration
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME}
+      AWS_CLOUDFRONT_DOMAIN: ${AWS_CLOUDFRONT_DOMAIN}
+      AWS_REGION: ${AWS_REGION}
 
       # JPA Configuration
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
 
       # Application Configuration
-      SERVER_PORT: 8082
+      SERVER_PORT: ${COURSE_SERVICE_PORT}
 
       # Logging
       LOGGING_LEVEL_ROOT: INFO
       LOGGING_LEVEL_ORG_EDUNEX: DEBUG
     ports:
-      - "8082:8082"
+      - "${COURSE_SERVICE_PORT}:${COURSE_SERVICE_PORT}"
     depends_on:
       course-db:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+    #   interval: 30s
+    #   timeout: 10s
+    #   retries: 5
+    #   start_period: 60s
     networks:
       - edunex-network
     restart: unless-stopped
@@ -126,24 +135,24 @@ services:
     container_name: api-gateway
     environment:
       # Server Configuration
-      SERVER_PORT: 8090
+      SERVER_PORT: ${API_GATEWAY_PORT}
 
       # External Services
-      AUTH_SERVICE_URL: https://auth-api.edunex.app
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
 
       # Keycloak Configuration
-      KEYCLOAK_SERVER_URL: https://keycloak-auth.edunex.app
-      KEYCLOAK_REALM: edunex-platform
+      KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
 
       # Internal Service URLs
       SUBSCRIPTION_SERVICE_HOST: subscription-service
-      SUBSCRIPTION_SERVICE_PORT: 8083
-      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8083
+      SUBSCRIPTION_SERVICE_PORT: ${SUBSCRIPTION_SERVICE_PORT}
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:${SUBSCRIPTION_SERVICE_PORT}
 
       # Course Service Configuration
       COURSE_SERVICE_HOST: course-service
-      COURSE_SERVICE_PORT: 8082
-      COURSE_SERVICE_URL: http://course-service:8082
+      COURSE_SERVICE_PORT: ${COURSE_SERVICE_PORT}
+      COURSE_SERVICE_URL: http://course-service:${COURSE_SERVICE_PORT}
 
       # Optional: Other services
       # NOTIFICATION_SERVICE_HOST: notification-service
@@ -154,18 +163,18 @@ services:
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD_GATEWAY: INFO
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: INFO
     ports:
-      - "8090:8090"
+      - "${API_GATEWAY_PORT}:${API_GATEWAY_PORT}"
     depends_on:
       subscription-service:
         condition: service_healthy
       course-service:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8090/actuator/health"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+    # healthcheck:
+    #   test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/actuator/health", "||", "exit", "1"]
+    #   interval: 30s
+    #   timeout: 10s
+    #   retries: 5
+    #   start_period: 45s
     networks:
       - edunex-network
     restart: unless-stopped

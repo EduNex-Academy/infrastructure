@@ -5,14 +5,16 @@ This folder contains the Docker Compose configuration for the EduNex platform's 
 ## Overview
 
 The infrastructure includes:
-- **PostgreSQL Database** - For subscription service data
+- **PostgreSQL Databases** - For subscription and course service data
 - **Subscription Service** - Handles billing and subscription management
+- **Course Service** - Manages course content and AWS S3 integration
 - **API Gateway** - Routes requests and handles authentication
 
 ## Prerequisites
 
 - Docker and Docker Compose installed
 - Stripe API keys (for payment processing)
+- AWS credentials (for S3 and CloudFront)
 - Access to deployed Auth Service and Keycloak IAM
 
 ## External Dependencies
@@ -21,39 +23,52 @@ The services connect to already deployed external services:
 - **Auth Service**: `https://auth-api.edunex.app`
 - **Keycloak IAM**: `https://keycloak-auth.edunex.app`
 
-## Environment Configuration
+## 🔐 Environment Configuration (IMPORTANT)
 
-### Required Stripe Configuration
+**This setup uses environment variables to keep secrets secure and out of version control.**
 
-Before running the services, you need to configure your Stripe API credentials. Update the following environment variables in the `docker-compose.yml` file:
+### 1. Initial Setup
 
-```yaml
-STRIPE_API_KEY: your_stripe_secret_key_here
-STRIPE_WEBHOOK_SECRET: your_stripe_webhook_secret_here
+Copy the example environment file and configure it with your actual values:
+
+```bash
+cp .env.example .env
 ```
 
-### How to get Stripe credentials:
+### 2. Configure the .env file
 
-1. **Stripe API Key**:
-   - Go to [Stripe Dashboard](https://dashboard.stripe.com/)
-   - Navigate to Developers → API keys
-   - Copy your "Secret key" (starts with `sk_test_` for test mode or `sk_live_` for live mode)
+Edit the `.env` file and replace placeholder values with your actual credentials:
 
-2. **Stripe Webhook Secret**:
-   - Go to Stripe Dashboard → Developers → Webhooks
-   - Create a new webhook endpoint or select an existing one
-   - Copy the "Signing secret" (starts with `whsec_`)
+#### Required Stripe Configuration
+- Get your Stripe credentials from [Stripe Dashboard](https://dashboard.stripe.com/)
+- Navigate to Developers → API keys for `STRIPE_API_KEY`
+- Navigate to Developers → Webhooks for `STRIPE_WEBHOOK_SECRET`
+
+#### Required AWS Configuration  
+- Get your AWS credentials from AWS Console
+- Ensure your credentials have access to your S3 bucket
+- Configure your CloudFront distribution domain
+
+#### Database Passwords
+- Set secure passwords for your PostgreSQL databases
+- These will be used for local development only
+
+### 3. Environment File Security
+
+- ✅ `.env.example` - Template file (SAFE to commit)
+- ❌ `.env` - Actual secrets (NEVER commit this file)
+
+The `.env` file is automatically ignored by git to prevent accidental commits of sensitive data.
 
 ## Setup Instructions
 
-### 1. Configure Stripe Keys
+### 1. Environment Setup
 
-Edit the `docker-compose.yml` file and replace the placeholder values:
+After configuring your `.env` file (see Environment Configuration above), verify your setup:
 
-```yaml
-# Replace these placeholders with your actual Stripe credentials
-STRIPE_API_KEY: your_stripe_secret_key_here
-STRIPE_WEBHOOK_SECRET: your_stripe_webhook_secret_here
+```bash
+# Check that your .env file exists and has the required variables
+cat .env
 ```
 
 ### 2. Start the Services
@@ -65,8 +80,10 @@ docker-compose up -d
 ```
 
 This will:
-- Start PostgreSQL database with initialization scripts
+
+- Start PostgreSQL databases with initialization scripts
 - Build and start the subscription service
+- Build and start the course service  
 - Build and start the API gateway
 
 ### 3. Verify Services
@@ -90,16 +107,26 @@ curl http://localhost:8090/actuator/health
 ## Service Endpoints
 
 - **API Gateway**: `http://localhost:8090`
-- **Subscription Service**: `http://localhost:8083`
-- **PostgreSQL Database**: `localhost:5435`
+- **Subscription Service**: `http://localhost:8083`  
+- **Course Service**: `http://localhost:8082`
+- **Subscription Database**: `localhost:5435`
+- **Course Database**: `localhost:5433`
 
 ## Database Access
 
+### Subscription Database
 - **Host**: localhost
-- **Port**: 5435
-- **Database**: subscription_db
-- **Username**: subscription_user
-- **Password**: subscription_pass
+- **Port**: 5435 (configurable via `SUBSCRIPTION_DB_PORT`)
+- **Database**: subscription_db (configurable via `POSTGRES_DB_SUBSCRIPTION`)
+- **Username**: subscription_user (configurable via `POSTGRES_USER_SUBSCRIPTION`)
+- **Password**: Set in your `.env` file
+
+### Course Database
+- **Host**: localhost  
+- **Port**: 5433 (configurable via `COURSE_DB_PORT`)
+- **Database**: course_db (configurable via `POSTGRES_DB_COURSE`)
+- **Username**: postgress (configurable via `POSTGRES_USER_COURSE`)
+- **Password**: Set in your `.env` file
 
 ## Troubleshooting
 

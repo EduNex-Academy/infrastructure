@@ -1,0 +1,14 @@
+# IDE files
+.idea
+.vscode/
+
+# Environment files - DO NOT COMMIT
+.env
+.env.local
+.env.production
+.env.development
+
+# Docker volumes
+postgres_data/
+subscription_db_data/
+course_db_data/
