@@ -12,3 +12,6 @@
 postgres_data/
 subscription_db_data/
 course_db_data/
+
+.deployment/
+deployment/
